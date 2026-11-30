@@ -48,7 +48,7 @@ def main():
 
     def safe_join(rel):
         abs_path = os.path.abspath(os.path.join(unzip_dir, rel))
-        if abs_path != unzip_dir and not abs_path.startswith(unzip_dir + '/'):
+        if abs_path != unzip_dir and not abs_path.startswith(os.path.join(unzip_dir, '')):
             die(f'Plan path escapes the unzip directory: {rel}')
         return abs_path
 
