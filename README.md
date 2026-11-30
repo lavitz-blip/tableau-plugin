@@ -77,6 +77,7 @@ that installs beside the marketplace plugin:
 | `test` | `https://test.mcp.tableau.com` | `dist/<platform>-test/` | `Tableau-test` / `TableauTest` |
 | `stage` | `https://stage.mcp.tableau.com` | `dist/<platform>-stage/` | `Tableau-stage` / `TableauStage` |
 | `dev` | local [tableau-mcp](https://github.com/tableau/tableau-mcp) over stdio | `dist/<platform>-dev/` | `Tableau-dev` / `TableauDev` |
+| `self-hosted` | your own Tableau MCP, given at build time with `--mcp-url https://<mcp-host>:<port>/tableau-mcp` | `dist/<platform>-self-hosted/` | `tableau-plugin-self-hosted` / `TableauSelfHosted` |
 
 (Claude plugin names are lowercase: `tableau-test`, `tableau-stage`,
 `tableau-dev`.) On OpenAI, the skills' tool names follow the server key, e.g.

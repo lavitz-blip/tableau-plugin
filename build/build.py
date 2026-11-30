@@ -26,6 +26,8 @@ next to the published plugin without colliding with it (see VARIANTS):
   stage hosted stage.mcp.tableau.com                  -> dist/<platform>-stage/
   dev   a local tableau-mcp checkout over stdio       -> dist/<platform>-dev/
         (TABLEAU_MCP_DIR from this repo's .env, overridable in the host env)
+  self-hosted  your own Tableau MCP, URL given with --mcp-url
+        -> dist/<platform>-self-hosted/
 
 `--slim` builds a size-reduced copy for hosts with package limits, from the
 platform's `slim:` block in vars.yaml (-> dist/<platform>-slim/). It keeps the
@@ -92,6 +94,11 @@ VARIANTS = {
     "test": {"label": "Test", "url": "https://test.mcp.tableau.com"},
     "stage": {"label": "Stage", "url": "https://stage.mcp.tableau.com"},
     "dev": {"label": "Dev", "stdio": True},
+    # Your own Tableau MCP. The URL is supplied at build time (--mcp-url), never
+    # stored here. plugin_name overrides the default "<plugin>-<variant>" so the
+    # name reads as a plugin.
+    "self-hosted": {"label": "SelfHosted", "needs_url": True,
+                    "plugin_name": "tableau-plugin-self-hosted"},
 }
 # MCP server configs a variant repoints, relative to the dist root: the plugin's,
 # or a standalone connector config on hosts without plugins.
@@ -249,14 +256,17 @@ def apply_variant(dist: Path, name: str, variant: dict, server_key: str,
             for item in node:
                 relabel(item)
 
+    def plugin_name(published: str) -> str:
+        return variant.get("plugin_name") or published + suffix
+
     def edit_marketplace(data: dict) -> None:
-        data["name"] += suffix
+        data["name"] = plugin_name(data["name"])
         for plugin in data["plugins"]:
-            plugin["name"] += suffix
+            plugin["name"] = plugin_name(plugin["name"])
         relabel(data)
 
     def edit_manifest(data: dict) -> None:
-        data["name"] += suffix
+        data["name"] = plugin_name(data["name"])
         relabel(data)
 
     def edit_mcp(data: dict) -> None:
@@ -427,8 +437,20 @@ def build_skills_package(dist: Path, variables: dict, exclude: tuple[str, ...]) 
     return skills_dir
 
 
+def resolve_variant_url(variant: str, spec: dict | None, mcp_url: str | None) -> dict | None:
+    """Fill in the MCP URL of a variant that takes one at build time; reject a stray URL."""
+    needs_url = bool(spec and spec.get("needs_url"))
+    if needs_url and not mcp_url:
+        sys.exit(f"error: --variant {variant} needs --mcp-url https://<mcp-host>:<port>/tableau-mcp")
+    if mcp_url and not needs_url:
+        sys.exit(f"error: --mcp-url only applies to a variant that takes one, not '{variant}'")
+    if mcp_url and not mcp_url.startswith(("https://", "http://")):
+        sys.exit(f"error: --mcp-url must start with https:// or http://, got '{mcp_url}'")
+    return {**spec, "url": mcp_url} if needs_url else spec
+
+
 def build_platform(platform: str, out_root: Path = DIST_DIR, variant: str = "prod",
-                   slim: bool = False) -> Path:
+                   slim: bool = False, mcp_url: str | None = None) -> Path:
     platform_dir = PLATFORMS_DIR / platform
     if not platform_dir.is_dir():
         sys.exit(f"error: unknown platform '{platform}' (no {platform_dir})")
@@ -439,7 +461,7 @@ def build_platform(platform: str, out_root: Path = DIST_DIR, variant: str = "pro
     if slim and not slim_spec:
         sys.exit(f"error: platform '{platform}' has no slim: block in vars.yaml")
 
-    spec = VARIANTS[variant]
+    spec = resolve_variant_url(variant, VARIANTS[variant], mcp_url)
     server_key = "Tableau" + (spec["label"] if spec else "")
     if spec and variables.get("mcp_prefix"):
         # Skills address tools by server key on hosts with a fixed prefix.
@@ -551,6 +573,8 @@ def main() -> None:
                     help="also zip each built plugin to dist/<platform>-tableau.zip")
     ap.add_argument("--variant", choices=VARIANTS, default="prod",
                     help="local-development variant to build (default: prod)")
+    ap.add_argument("--mcp-url", help="MCP URL for the self-hosted variant, "
+                    "e.g. https://<mcp-host>:<port>/tableau-mcp")
     ap.add_argument("--slim", action="store_true",
                     help="size-reduced build from the platform's slim: vars "
                          "(-> dist/<platform>-slim/)")
@@ -566,7 +590,7 @@ def main() -> None:
             with tempfile.TemporaryDirectory() as tmp:
                 # Build into a scratch dir, leaving dist/ untouched, and compare.
                 fresh = build_platform(platform, out_root=Path(tmp), variant=args.variant,
-                                       slim=args.slim)
+                                       slim=args.slim, mcp_url=args.mcp_url)
                 staged = DIST_DIR / fresh.name
                 if not (staged.exists() and dirs_equal(staged, fresh)):
                     log(f"[{platform}] CHECK FAILED: dist is stale")
@@ -574,7 +598,8 @@ def main() -> None:
         sys.exit(0 if ok else 1)
 
     for platform in targets:
-        dist = build_platform(platform, variant=args.variant, slim=args.slim)
+        dist = build_platform(platform, variant=args.variant, slim=args.slim,
+                              mcp_url=args.mcp_url)
         if args.zip:
             if (dist / PAYLOAD_DEST_SUBPATH).is_dir():
                 zip_plugin(dist)
