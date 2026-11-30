@@ -483,8 +483,12 @@ Uses the MCP publish tools (not available to Slack clients).
    > publish-workbook({ workbookFilePath: "<abs path to .twbx>", name: "<App Name>", overwrite: false })
 
    If the tool errors that `workbookFilePath` isn't supported (staged uploads
-   configured), stage the bytes and publish by id:
-   > request-workbook-upload({ fileName: "<App Name>.twbx" })   → { workbookUploadId, uploadUrl, requiredHeaders, maxSizeBytes, expiresAt }
+   configured), stage the bytes and publish by id. If `request-workbook-upload`'s
+   input schema lists `fileSizeBytes`, first read the file's size in bytes (`wc -c < "<abs path to .twbx>"`
+   in a POSIX shell, `(Get-Item -LiteralPath "<abs path to .twbx>").Length` in PowerShell) and pass it:
+   > request-workbook-upload({ fileName: "<App Name>.twbx", fileSizeBytes: <bytes> })   → { workbookUploadId, uploadUrl, requiredHeaders, maxSizeBytes, expiresAt }
+
+   If `request-workbook-upload`'s schema has no `fileSizeBytes`, call it with `fileName` only.
 
    ```bash
    # send every header in requiredHeaders
