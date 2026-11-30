@@ -126,6 +126,20 @@ def test_rename_escaping_unzip_dir_is_rejected(tmp_path):
     assert 'Plan path escapes the unzip directory: ../evil' in result.stderr
 
 
+def test_path_prefix_sibling_is_rejected(tmp_path):
+    unzip_dir = tmp_path / 'app'
+    (unzip_dir / 'inner').mkdir(parents=True)
+    (tmp_path / 'app-evil').mkdir()
+    plan_path = write_plan(tmp_path, {
+        "edits": [], "renames": [{"from": "inner", "to": "../app-evil/x"}]
+    })
+    result = run_apply_plan(str(unzip_dir), plan_path)
+
+    assert result.returncode == 1
+    assert 'Plan path escapes the unzip directory: ../app-evil/x' in result.stderr
+    assert not (tmp_path / 'app-evil' / 'x').exists()
+
+
 def test_rename_of_nonexistent_source_hard_fails(tmp_path):
     plan_path = write_plan(tmp_path, {
         "edits": [], "renames": [{"from": "does-not-exist", "to": "renamed"}]
